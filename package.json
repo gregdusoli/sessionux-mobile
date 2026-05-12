@@ -1,0 +1,43 @@
+{
+  "name": "sessionux-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo/AppEntry",
+  "scripts": {
+    "android": "expo start --android --port 8082",
+    "ios": "expo start --ios --port 8082",
+    "lint": "eslint .",
+    "start": "expo start --port 8082",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check:all": "npm run lint && npm run typecheck && npm run test"
+  },
+  "dependencies": {
+    "expo": "56.0.0-preview.9",
+    "expo-status-bar": "56.0.4",
+    "react": "19.2.3",
+    "react-native": "0.85.3",
+    "react-native-keychain": "10.0.0",
+    "react-native-vision-camera": "5.0.9",
+    "react-native-zeroconf": "0.14.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.0",
+    "@babel/preset-env": "7.29.5",
+    "@babel/runtime": "7.29.2",
+    "@react-native/eslint-config": "0.85.3",
+    "@react-native/typescript-config": "0.85.3",
+    "@types/react": "19.2.14",
+    "@types/react-test-renderer": "19.1.0",
+    "eslint": "9.39.4",
+    "hermes-eslint": "0.36.1",
+    "prettier": "3.8.3",
+    "typescript": "6.0.3",
+    "vite-tsconfig-paths": "6.1.1",
+    "vitest": "4.1.6"
+  },
+  "overrides": {
+    "eslint-plugin-ft-flow": "3.0.11"
+  }
+}
