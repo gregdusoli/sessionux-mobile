@@ -13,10 +13,10 @@
     "check:all": "npm run lint && npm run typecheck && npm run test"
   },
   "dependencies": {
-    "expo": "56.0.0-preview.9",
-    "expo-status-bar": "56.0.4",
-    "react": "19.2.3",
-    "react-native": "0.85.3",
+    "expo": "55.0.23",
+    "expo-status-bar": "55.0.6",
+    "react": "19.2.0",
+    "react-native": "0.83.6",
     "react-native-keychain": "10.0.0",
     "react-native-vision-camera": "5.0.9",
     "react-native-zeroconf": "0.14.0",
@@ -26,18 +26,19 @@
     "@babel/core": "7.29.0",
     "@babel/preset-env": "7.29.5",
     "@babel/runtime": "7.29.2",
-    "@react-native/eslint-config": "0.85.3",
-    "@react-native/typescript-config": "0.85.3",
+    "@react-native/eslint-config": "0.83.6",
+    "@react-native/typescript-config": "0.83.6",
     "@types/react": "19.2.14",
     "@types/react-test-renderer": "19.1.0",
     "eslint": "9.39.4",
     "hermes-eslint": "0.36.1",
     "prettier": "3.8.3",
-    "typescript": "6.0.3",
+    "typescript": "~5.9.2",
     "vite-tsconfig-paths": "6.1.1",
     "vitest": "4.1.6"
   },
   "overrides": {
-    "eslint-plugin-ft-flow": "3.0.11"
+    "eslint-plugin-ft-flow": "3.0.11",
+    "postcss": "^8.5.10"
   }
 }
