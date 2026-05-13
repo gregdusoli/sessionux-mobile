@@ -40,5 +40,37 @@ export class StorageService {
 
   static async clearBinding(): Promise<void> {
     await Keychain.resetGenericPassword({ service: 'sessionux.binding' });
+    await Keychain.resetGenericPassword({ service: 'sessionux.lastunlock' });
+  }
+
+  static async updateLastUnlock(pcId: string): Promise<void> {
+    try {
+      const existing = await this.getLastUnlockMap();
+      existing[pcId] = new Date().toISOString();
+      await Keychain.setGenericPassword(
+        'last_unlock',
+        JSON.stringify(existing),
+        { service: 'sessionux.lastunlock' }
+      );
+    } catch (error) {
+      console.error('Failed to update last unlock:', error);
+    }
+  }
+
+  static async getLastUnlock(pcId: string): Promise<string | null> {
+    const map = await this.getLastUnlockMap();
+    return map[pcId] || null;
+  }
+
+  private static async getLastUnlockMap(): Promise<Record<string, string>> {
+    try {
+      const credentials = await Keychain.getGenericPassword({ service: 'sessionux.lastunlock' });
+      if (credentials) {
+        return JSON.parse(credentials.password);
+      }
+    } catch {
+      // Silently fail
+    }
+    return {};
   }
 }

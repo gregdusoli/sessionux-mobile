@@ -1,154 +1,98 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * Sessionux Mobile — Root Application
+ * Navigation: simple stack-like approach using state (no external nav library required yet).
+ * Wraps everything in ThemeProvider for dark/light mode support.
+ */
+import React, { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { SafeAreaView, StyleSheet } from 'react-native';
+import { ThemeProvider, useTheme } from './src/theme';
+import { HomeScreen } from './src/screens/HomeScreen';
 import { ScannerScreen } from './src/screens/ScannerScreen';
-import { StorageService, Binding } from './src/services/StorageService';
+import { StorageService, type Binding } from './src/services/StorageService';
+import { Alert } from 'react-native';
 import { PROTOCOL_VERSION } from './src/protocol';
 
-export default function App() {
-  const [isPairing, setIsPairing] = useState(false);
-  const [binding, setBinding] = useState<Binding | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+type Screen = 'home' | 'scanner';
 
-  useEffect(() => {
-    loadBinding();
-  }, []);
-
-  async function loadBinding() {
-    const saved = await StorageService.getBinding();
-    setBinding(saved);
-    setIsLoading(false);
-  }
+function AppContent() {
+  const { theme, scheme } = useTheme();
+  const [currentScreen, setCurrentScreen] = useState<Screen>('home');
+  const [homeKey, setHomeKey] = useState(0); // force re-render on pairing
 
   const handlePairSuccess = async (qrData: any) => {
-    setIsPairing(false);
-    setIsLoading(true);
+    setCurrentScreen('home');
 
-    // Simulate network request to complete pairing
     try {
-      // In a real app, we would POST to qrData.ip:qrData.port/pairing/complete
-      const mockSuccess = true; 
+      const response = await fetch(
+        `http://${qrData.ip}:${qrData.port}/pairing/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            protocol_version: PROTOCOL_VERSION,
+            pc_id: qrData.pc_id,
+            setup_token: qrData.setup_token,
+            device_id: `mobile-${Date.now().toString(36)}`,
+            public_key: 'placeholder-key', // Will be replaced with real Ed25519 key
+            device_name: 'Sessionux Mobile',
+          }),
+        }
+      );
 
-      if (mockSuccess) {
+      if (response.ok) {
         const newBinding: Binding = {
           pcId: qrData.pc_id,
-          deviceId: 'mobile-123', // Generated or from device info
-          deviceName: 'My Phone',
+          deviceId: `mobile-${Date.now().toString(36)}`,
+          deviceName: 'Sessionux Mobile',
           serverIp: qrData.ip,
           serverPort: qrData.port,
         };
         await StorageService.saveBinding(newBinding);
-        setBinding(newBinding);
-        Alert.alert('Success', 'Phone successfully paired with ' + qrData.ip);
+        setHomeKey((k) => k + 1); // force HomeScreen to reload
+        Alert.alert('Sucesso', 'Dispositivo pareado com sucesso!');
       } else {
-        Alert.alert('Error', 'Failed to complete pairing. Invalid token or server unreachable.');
+        Alert.alert('Erro', 'Falha ao completar o pareamento. Token inválido ou servidor inacessível.');
       }
     } catch (err) {
-      Alert.alert('Network Error', 'Could not connect to the Desktop Agent. Check if both devices are on the same Wi-Fi.');
-    } finally {
-      setIsLoading(false);
+      Alert.alert(
+        'Erro de rede',
+        'Não foi possível conectar ao Desktop Agent. Verifique se ambos os dispositivos estão na mesma rede Wi-Fi.'
+      );
     }
   };
 
-  if (isLoading) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#3b82f6" />
-      </View>
-    );
-  }
-
-  if (isPairing) {
-    return <ScannerScreen onPairSuccess={handlePairSuccess} onCancel={() => setIsPairing(false)} />;
-  }
-
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Sessionux</Text>
-      
-      {binding ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Paired with PC</Text>
-          <Text style={styles.cardText}>ID: {binding.pcId.substring(0, 8)}...</Text>
-          <Text style={styles.cardText}>IP: {binding.serverIp}</Text>
-          <TouchableOpacity 
-            style={[styles.button, { backgroundColor: '#ef4444', marginTop: 24 }]} 
-            onPress={async () => {
-              await StorageService.clearBinding();
-              setBinding(null);
-            }}
-          >
-            <Text style={styles.buttonText}>Unpair Device</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.emptyState}>
-          <Text style={styles.subtitle}>No PC paired yet.</Text>
-          <TouchableOpacity style={styles.button} onPress={() => setIsPairing(true)}>
-            <Text style={styles.buttonText}>Pair with Desktop Agent</Text>
-          </TouchableOpacity>
-        </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+
+      {currentScreen === 'home' && (
+        <HomeScreen
+          key={homeKey}
+          onNavigateToPairing={() => setCurrentScreen('scanner')}
+        />
       )}
 
-      <StatusBar style="auto" />
-    </View>
+      {currentScreen === 'scanner' && (
+        <ScannerScreen
+          onPairSuccess={handlePairSuccess}
+          onCancel={() => setCurrentScreen('home')}
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    alignItems: 'center',
-    backgroundColor: '#101419',
     flex: 1,
-    justifyContent: 'center',
-    padding: 24,
-  },
-  title: {
-    color: '#ffffff',
-    fontSize: 32,
-    fontWeight: '700',
-    marginBottom: 40,
-  },
-  subtitle: {
-    color: '#9aa8b5',
-    fontSize: 16,
-    marginBottom: 24,
-    textAlign: 'center',
-  },
-  emptyState: {
-    alignItems: 'center',
-  },
-  card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 16,
-    padding: 24,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  cardTitle: {
-    color: 'white',
-    fontSize: 18,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  cardText: {
-    color: '#9aa8b5',
-    fontSize: 14,
-    marginBottom: 4,
-  },
-  button: {
-    backgroundColor: '#3b82f6',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 32,
-    width: '100%',
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
-
