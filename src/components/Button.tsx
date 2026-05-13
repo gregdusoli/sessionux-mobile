@@ -88,7 +88,7 @@ function getContainerStyle(
 function getTextStyle(
   variant: ButtonVariant,
   colors: any,
-  disabled: boolean
+  _disabled: boolean
 ): TextStyle {
   switch (variant) {
     case 'primary':

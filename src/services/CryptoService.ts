@@ -3,7 +3,7 @@
  *
  * Mobile-compatible cryptographic operations.
  * Does NOT use node:crypto — uses react-native-keychain for key storage
- * and a pure-JS approach for nonce generation.
+ * and Expo Crypto for CSPRNG bytes.
  *
  * Note: The actual Ed25519 signing happens at the Keychain level
  * (hardware-backed). This service handles nonce generation and
@@ -11,31 +11,29 @@
  */
 import { serializeForSigning } from '../protocol/serialization';
 import { PROTOCOL_VERSION, type UnlockPayload } from '../protocol';
+import { bytesToBase64Url } from '../protocol/encoding';
+import * as Crypto from 'expo-crypto';
 
 export class CryptoService {
   /**
    * Generates a cryptographically secure nonce.
-   * Uses Math.random + timestamp as a fallback since
-   * crypto.getRandomValues may not be available in all RN environments.
    */
-  static generateNonce(): string {
-    const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).substring(2, 15);
-    const random2 = Math.random().toString(36).substring(2, 15);
-    return `${timestamp}-${random}-${random2}`;
+  static async generateNonce(): Promise<string> {
+    const bytes = await Crypto.getRandomBytesAsync(32);
+    return bytesToBase64Url(bytes);
   }
 
   /**
    * Builds the canonical unlock payload ready for signing.
    */
-  static buildUnlockPayload(pcId: string, deviceId: string): UnlockPayload {
+  static async buildUnlockPayload(pcId: string, deviceId: string): Promise<UnlockPayload> {
     return {
       protocol_version: PROTOCOL_VERSION,
       command: 'unlock' as const,
       pc_id: pcId,
       device_id: deviceId,
       timestamp: new Date().toISOString(),
-      nonce: CryptoService.generateNonce(),
+      nonce: await CryptoService.generateNonce(),
     };
   }
 

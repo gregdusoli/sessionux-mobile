@@ -11,9 +11,9 @@
  * - Handle key invalidation on biometric change
  */
 import * as Keychain from 'react-native-keychain';
+import { SignatureService } from '../protocol/signature';
 
 const KEY_SERVICE = 'sessionux.keys';
-const BINDING_SERVICE = 'sessionux.binding';
 
 export interface KeyPair {
   publicKey: string;
@@ -71,6 +71,29 @@ export class BiometricService {
     }
   }
 
+  static async ensureKeyPair(): Promise<KeyPair | null> {
+    const existingPublicKey = await BiometricService.getPublicKey();
+    const existingPrivateKey = await BiometricService.getPrivateKeyWithoutPrompt();
+
+    if (existingPublicKey && existingPrivateKey) {
+      return {
+        publicKey: existingPublicKey,
+        privateKey: existingPrivateKey,
+      };
+    }
+
+    const keyPair = SignatureService.generateKeyPair();
+    const storedPrivateKey = await BiometricService.storeKeyPair(keyPair);
+    const storedPublicKey = await BiometricService.storePublicKey(keyPair.publicKey);
+
+    if (!storedPrivateKey || !storedPublicKey) {
+      await BiometricService.clearKeys();
+      return null;
+    }
+
+    return keyPair;
+  }
+
   /**
    * Retrieves the key pair after biometric authentication.
    * Will trigger the biometric prompt.
@@ -116,6 +139,17 @@ export class BiometricService {
       // We store the public key in a separate non-biometric entry
       const credentials = await Keychain.getGenericPassword({
         service: `${KEY_SERVICE}.public`,
+      });
+      return credentials ? credentials.password : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private static async getPrivateKeyWithoutPrompt(): Promise<string | null> {
+    try {
+      const credentials = await Keychain.getGenericPassword({
+        service: KEY_SERVICE,
       });
       return credentials ? credentials.password : null;
     } catch {

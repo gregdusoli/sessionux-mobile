@@ -1,4 +1,3 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SignatureService } from './signature';
 import { NonceStore, ClockService } from './anti-replay';
 import { SetupTokenService } from './pairing';

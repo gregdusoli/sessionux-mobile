@@ -12,6 +12,8 @@ import { ScannerScreen } from './src/screens/ScannerScreen';
 import { StorageService, type Binding } from './src/services/StorageService';
 import { Alert } from 'react-native';
 import { PROTOCOL_VERSION } from './src/protocol';
+import { BiometricService } from './src/services/BiometricService';
+import * as Crypto from 'expo-crypto';
 
 type Screen = 'home' | 'scanner';
 
@@ -24,6 +26,16 @@ function AppContent() {
     setCurrentScreen('home');
 
     try {
+      const keyPair = await BiometricService.ensureKeyPair();
+      if (!keyPair) {
+        Alert.alert(
+          'Erro',
+          'Não foi possível criar a chave de segurança deste dispositivo.'
+        );
+        return;
+      }
+
+      const deviceId = Crypto.randomUUID();
       const response = await fetch(
         `http://${qrData.ip}:${qrData.port}/pairing/complete`,
         {
@@ -33,8 +45,8 @@ function AppContent() {
             protocol_version: PROTOCOL_VERSION,
             pc_id: qrData.pc_id,
             setup_token: qrData.setup_token,
-            device_id: `mobile-${Date.now().toString(36)}`,
-            public_key: 'placeholder-key', // Will be replaced with real Ed25519 key
+            device_id: deviceId,
+            public_key: keyPair.publicKey,
             device_name: 'Sessionux Mobile',
           }),
         }
@@ -43,7 +55,7 @@ function AppContent() {
       if (response.ok) {
         const newBinding: Binding = {
           pcId: qrData.pc_id,
-          deviceId: `mobile-${Date.now().toString(36)}`,
+          deviceId,
           deviceName: 'Sessionux Mobile',
           serverIp: qrData.ip,
           serverPort: qrData.port,
@@ -54,7 +66,7 @@ function AppContent() {
       } else {
         Alert.alert('Erro', 'Falha ao completar o pareamento. Token inválido ou servidor inacessível.');
       }
-    } catch (err) {
+    } catch (_err) {
       Alert.alert(
         'Erro de rede',
         'Não foi possível conectar ao Desktop Agent. Verifique se ambos os dispositivos estão na mesma rede Wi-Fi.'
