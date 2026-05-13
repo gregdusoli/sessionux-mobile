@@ -1,7 +1,6 @@
 /**
  * Sessionux — Smoke tests for theme tokens
  */
-import { describe, it, expect } from 'vitest';
 import { colors, primitives } from '../theme/colors';
 import { spacing, radius } from '../theme/spacing';
 import { motion } from '../theme/motion';

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Alert, TouchableOpacity } from 'react-native';
-import { Camera, useCameraDevice, useCameraPermission, useCodeScanner } from 'react-native-vision-camera';
+import { StyleSheet, Text, View, Alert, TouchableOpacity, TextInput } from 'react-native';
+import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 import { PairingQrPayloadSchema } from '../protocol';
 
 export const ScannerScreen = ({ onPairSuccess, onCancel }: { 
@@ -10,6 +10,7 @@ export const ScannerScreen = ({ onPairSuccess, onCancel }: {
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice('back');
   const [isScanning, setIsScanning] = useState(true);
+  const [manualPayload, setManualPayload] = useState('');
 
   useEffect(() => {
     if (!hasPermission) {
@@ -17,22 +18,23 @@ export const ScannerScreen = ({ onPairSuccess, onCancel }: {
     }
   }, [hasPermission]);
 
-  const codeScanner = useCodeScanner({
-    codeTypes: ['qr'],
-    onCodeScanned: (codes) => {
-      if (codes.length > 0 && isScanning) {
-        setIsScanning(false);
-        const value = codes[0].value;
-        try {
-          const parsed = PairingQrPayloadSchema.parse(JSON.parse(value || '{}'));
-          onPairSuccess(parsed);
-        } catch (err) {
-          Alert.alert('Invalid QR Code', 'This QR code is not a valid Sessionux pairing code.');
-          setIsScanning(true);
-        }
+  function parsePairingPayload(value: string) {
+    try {
+      const parsed = PairingQrPayloadSchema.parse(JSON.parse(value || '{}'));
+
+      if (new Date(parsed.expires_at).getTime() <= Date.now()) {
+        Alert.alert('QR Code expirado', 'Gere um novo código no Desktop Agent.');
+        setIsScanning(true);
+        return;
       }
+
+      setIsScanning(false);
+      onPairSuccess(parsed);
+    } catch (_err) {
+      Alert.alert('QR Code inválido', 'Este QR Code não é um código Sessionux válido.');
+      setIsScanning(true);
     }
-  });
+  }
 
   if (!hasPermission) {
     return (
@@ -59,11 +61,26 @@ export const ScannerScreen = ({ onPairSuccess, onCancel }: {
         style={StyleSheet.absoluteFill}
         device={device}
         isActive={isScanning}
-        codeScanner={codeScanner}
       />
       <View style={styles.overlay}>
         <View style={styles.scannerFrame} />
-        <Text style={styles.hint}>Scan the QR Code on your Desktop Agent</Text>
+        <Text style={styles.hint}>Aponte a câmera para o QR Code no Desktop Agent</Text>
+        <TextInput
+          style={styles.manualInput}
+          placeholder="Ou cole o payload do QR para teste"
+          placeholderTextColor="rgba(255,255,255,0.6)"
+          value={manualPayload}
+          onChangeText={setManualPayload}
+          multiline
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <TouchableOpacity
+          style={styles.button}
+          onPress={() => parsePairingPayload(manualPayload)}
+        >
+          <Text style={styles.buttonText}>Validar payload</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.cancelButton} onPress={onCancel}>
           <Text style={styles.buttonText}>Cancel</Text>
         </TouchableOpacity>
@@ -102,6 +119,15 @@ const styles = StyleSheet.create({
     marginTop: 24,
     fontSize: 16,
     textAlign: 'center',
+  },
+  manualInput: {
+    width: '84%',
+    minHeight: 88,
+    marginTop: 20,
+    padding: 12,
+    borderRadius: 8,
+    color: 'white',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   button: {
     marginTop: 20,

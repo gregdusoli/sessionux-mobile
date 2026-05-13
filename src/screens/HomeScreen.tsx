@@ -19,7 +19,7 @@ import { spacing } from '../theme/spacing';
 import { DeviceCard, EmptyState, ErrorAlert, Button, type ConnectionStatus } from '../components';
 import { StorageService, type Binding } from '../services/StorageService';
 import { DiscoveryService, type DiscoveredAgent, type DiscoveryState } from '../services/DiscoveryService';
-import { UnlockService, type UnlockResult } from '../services/UnlockService';
+import { UnlockService } from '../services/UnlockService';
 
 interface HomeScreenProps {
   onNavigateToPairing: () => void;

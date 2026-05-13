@@ -12,8 +12,7 @@ import { CryptoService } from './CryptoService';
 import { BiometricService } from './BiometricService';
 import { StorageService, type Binding } from './StorageService';
 import { ClockService } from '../protocol/anti-replay';
-import { serializeForSigning } from '../protocol/serialization';
-import { type UnlockPayload, UnlockResponseSchema, type UnlockResponse } from '../protocol';
+import { SignatureService } from '../protocol/signature';
 
 export type UnlockResult =
   | { status: 'success' }
@@ -43,7 +42,7 @@ export class UnlockService {
     }
 
     // 2. Build payload with nonce and timestamp (adjusted for drift)
-    const payload = CryptoService.buildUnlockPayload(
+    const payload = await CryptoService.buildUnlockPayload(
       binding.pcId,
       binding.deviceId
     );
@@ -60,14 +59,7 @@ export class UnlockService {
     }
 
     // 4. Sign payload
-    // NOTE: In a production implementation, the signing would happen
-    // inside the hardware security module. For now, we serialize the
-    // payload and the signature will be computed by the keychain.
-    const serialized = serializeForSigning(payload);
-    // The actual signing is done by the hardware - for now we use
-    // the private key from keychain as a placeholder signature.
-    // A real implementation would use expo-crypto or a native module.
-    const signature = Buffer.from(serialized).toString('base64');
+    const signature = SignatureService.signPayload(payload, keyPair.privateKey);
 
     // 5. Send to agent
     try {
