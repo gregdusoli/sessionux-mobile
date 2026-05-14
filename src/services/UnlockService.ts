@@ -31,6 +31,10 @@ let clockDrift = 0;
 export class UnlockService {
   private static readonly TIMEOUT_MS = 5000;
 
+  static resetClockDriftForTests(): void {
+    clockDrift = 0;
+  }
+
   /**
    * Performs the full unlock flow.
    */
