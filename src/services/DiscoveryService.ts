@@ -1,16 +1,4 @@
-/**
- * Sessionux — DiscoveryService
- * mDNS browser for discovering Agent instances on the local network.
- * Uses react-native-zeroconf.
- *
- * Features:
- * - Browse for _sessionux._tcp services
- * - Resolve hostname
- * - Cache last known IP
- * - Fast-retry + exponential backoff
- * - Wi-Fi change trigger
- * - Avoid continuous scanning
- */
+
 import Zeroconf from 'react-native-zeroconf';
 import { AppState, type AppStateStatus } from 'react-native';
 import { StorageService } from './StorageService';
@@ -24,12 +12,26 @@ export interface DiscoveredAgent {
 }
 
 export type DiscoveryState = 'idle' | 'scanning' | 'found' | 'error';
-
 type DiscoveryListener = (agents: DiscoveredAgent[]) => void;
 type StateListener = (state: DiscoveryState) => void;
 
+/**
+ * Sessionux — DiscoveryService
+ * mDNS browser for discovering Agent instances on the local network.
+ * Uses react-native-zeroconf.
+ *
+ * Features:
+ * - Browse for _sessionux._tcp services
+ * - Resolve hostname
+ * - Cache last known IP
+ * - Fast-retry + exponential backoff
+ * - Wi-Fi change trigger
+ * - Avoid continuous scanning
+ */
 export class DiscoveryService {
   private zeroconf: Zeroconf;
+  private isZeroconfAvailable = true;
+  private hasReportedUnavailableZeroconf = false;
   private agents: Map<string, DiscoveredAgent> = new Map();
   private listeners: Set<DiscoveryListener> = new Set();
   private stateListeners: Set<StateListener> = new Set();
@@ -106,11 +108,21 @@ export class DiscoveryService {
 
   private scan() {
     this.clearTimers();
-    this.zeroconf.scan('sessionux', 'tcp', 'local.');
+    if (!this.isZeroconfAvailable) {
+      this.setState('error');
+      return;
+    }
+
+    try {
+      this.zeroconf.scan('sessionux', 'tcp', 'local.');
+    } catch (error) {
+      this.handleZeroconfFailure('scan', error);
+      return;
+    }
 
     // Stop scanning after duration to save battery
     this.scanTimeout = setTimeout(() => {
-      this.zeroconf.stop();
+      this.stopZeroconf();
 
       if (this.agents.size === 0) {
         this.scheduleRetry();
@@ -123,8 +135,8 @@ export class DiscoveryService {
    */
   stop() {
     this.clearTimers();
-    this.zeroconf.stop();
-    this.zeroconf.removeDeviceListeners();
+    this.stopZeroconf();
+    this.removeZeroconfListeners();
     this.setState('idle');
 
     if (this.appStateSubscription) {
@@ -151,14 +163,14 @@ export class DiscoveryService {
   }
 
   private scheduleRetry() {
-    if (this.retryTimeout) return;
+    if (this.retryTimeout || !this.isZeroconfAvailable) return;
 
     const delay = this.retryCount === 0
       ? this.FAST_RETRY_INTERVAL
       : Math.min(
-          this.FAST_RETRY_INTERVAL * Math.pow(2, this.retryCount),
-          this.MAX_BACKOFF
-        );
+        this.FAST_RETRY_INTERVAL * Math.pow(2, this.retryCount),
+        this.MAX_BACKOFF
+      );
 
     this.retryCount++;
 
@@ -177,6 +189,46 @@ export class DiscoveryService {
       clearTimeout(this.scanTimeout);
       this.scanTimeout = null;
     }
+  }
+
+  private stopZeroconf() {
+    if (!this.isZeroconfAvailable) {
+      return;
+    }
+
+    try {
+      this.zeroconf.stop();
+    } catch (error) {
+      this.handleZeroconfFailure('stop', error);
+    }
+  }
+
+  private removeZeroconfListeners() {
+    try {
+      this.zeroconf.removeDeviceListeners();
+    } catch (error) {
+      this.handleZeroconfFailure('listener cleanup', error);
+    }
+  }
+
+  private handleZeroconfFailure(operation: string, error: unknown) {
+    this.isZeroconfAvailable = false;
+    this.setState('error');
+
+    const message = error instanceof Error ? error.message : String(error);
+    const isMissingNativeBinding = message.includes("Cannot read property");
+
+    if (isMissingNativeBinding) {
+      if (!this.hasReportedUnavailableZeroconf) {
+        this.hasReportedUnavailableZeroconf = true;
+        console.warn(
+          'Zeroconf is unavailable in this runtime; discovery is disabled.'
+        );
+      }
+      return;
+    }
+
+    console.error(`Zeroconf ${operation} failed:`, error);
   }
 
   private async cacheAgentIp(agent: DiscoveredAgent) {

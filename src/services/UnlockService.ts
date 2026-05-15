@@ -1,13 +1,3 @@
-/**
- * Sessionux — UnlockService
- * Orchestrates the full unlock flow:
- *   1. Build canonical payload
- *   2. Generate nonce + timestamp
- *   3. Request biometric authentication
- *   4. Sign payload (via keychain)
- *   5. Send POST /unlock
- *   6. Handle response (success, clock_skew, error, timeout)
- */
 import { CryptoService } from './CryptoService';
 import { BiometricService } from './BiometricService';
 import { StorageService, type Binding } from './StorageService';
@@ -20,6 +10,7 @@ export type UnlockResult =
   | { status: 'no_biometrics' }
   | { status: 'biometric_failed' }
   | { status: 'key_invalidated' }
+  | { status: 'invalid_signature' }
   | { status: 'network_error'; message: string }
   | { status: 'server_error'; message: string }
   | { status: 'timeout' }
@@ -28,6 +19,16 @@ export type UnlockResult =
 /** Stores accumulated clock drift for correction */
 let clockDrift = 0;
 
+/**
+ * Sessionux — UnlockService
+ * Orchestrates the full unlock flow:
+ *   1. Build canonical payload
+ *   2. Generate nonce + timestamp
+ *   3. Request biometric authentication
+ *   4. Sign payload (via keychain)
+ *   5. Send POST /unlock
+ *   6. Handle response (success, clock_skew, error, timeout)
+ */
 export class UnlockService {
   private static readonly TIMEOUT_MS = 5000;
 
@@ -57,13 +58,21 @@ export class UnlockService {
     }
 
     // 3. Request biometric + get private key
-    const keyPair = await BiometricService.getKeyPairWithBiometrics();
-    if (!keyPair) {
-      return { status: 'biometric_failed' };
+    const keyPairResult = await BiometricService.getKeyPairWithBiometrics();
+    if (keyPairResult.status === 'key_invalidated') {
+      await BiometricService.clearKeys();
+      return { status: 'key_invalidated' };
+    }
+
+    if (keyPairResult.status !== 'success') {
+      return { status: keyPairResult.status };
     }
 
     // 4. Sign payload
-    const signature = SignatureService.signPayload(payload, keyPair.privateKey);
+    const signature = SignatureService.signPayload(
+      payload,
+      keyPairResult.keyPair.privateKey
+    );
 
     // 5. Send to agent
     try {
@@ -97,6 +106,10 @@ export class UnlockService {
         // Adjust drift
         clockDrift = ClockService.calculateDrift(data.server_time);
         return { status: 'clock_skew', serverTime: data.server_time };
+      }
+
+      if (response.status === 401 && data.error_code === 'INVALID_SIGNATURE') {
+        return { status: 'invalid_signature' };
       }
 
       return {

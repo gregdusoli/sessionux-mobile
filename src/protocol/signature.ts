@@ -1,4 +1,5 @@
 import * as ed25519 from '@noble/ed25519';
+import * as Crypto from 'expo-crypto';
 import { sha512 } from '@noble/hashes/sha2.js';
 import { serializeForSigning } from './serialization';
 import { base64UrlToBytes, bytesToBase64Url } from './encoding';
@@ -11,7 +12,7 @@ export class SignatureService {
    * Returns Base64URL encoded raw Ed25519 keys.
    */
   static generateKeyPair() {
-    const privateKey = ed25519.utils.randomSecretKey();
+    const privateKey = Crypto.getRandomBytes(32);
     const publicKey = ed25519.getPublicKey(privateKey);
 
     return {

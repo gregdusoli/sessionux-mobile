@@ -1,76 +1,64 @@
-/**
- * Sessionux Mobile — Root Application
- * Navigation: simple stack-like approach using state (no external nav library required yet).
- * Wraps everything in ThemeProvider for dark/light mode support.
- */
 import React, { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { ThemeProvider, useTheme } from './src/theme';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ScannerScreen } from './src/screens/ScannerScreen';
-import { StorageService, type Binding } from './src/services/StorageService';
 import { Alert } from 'react-native';
-import { PROTOCOL_VERSION } from './src/protocol';
-import { BiometricService } from './src/services/BiometricService';
-import * as Crypto from 'expo-crypto';
+import { PairingService } from './src/services/PairingService';
+import type { PairingQrPayload } from './src/protocol';
 
 type Screen = 'home' | 'scanner';
 
+/**
+ * Sessionux Mobile — Root Application
+ * Navigation: simple stack-like approach using state (no external nav library required yet).
+ * Wraps everything in ThemeProvider for dark/light mode support.
+ */
 function AppContent() {
   const { theme, scheme } = useTheme();
   const [currentScreen, setCurrentScreen] = useState<Screen>('home');
   const [homeKey, setHomeKey] = useState(0); // force re-render on pairing
 
-  const handlePairSuccess = async (qrData: any) => {
+  const handlePairSuccess = async (qrData: PairingQrPayload) => {
     setCurrentScreen('home');
 
-    try {
-      const keyPair = await BiometricService.ensureKeyPair();
-      if (!keyPair) {
+    const result = await PairingService.completePairing(qrData);
+
+    switch (result.status) {
+      case 'success':
+        setHomeKey((k) => k + 1); // force HomeScreen to reload
+        Alert.alert('Sucesso', 'Dispositivo pareado com sucesso!');
+        break;
+
+      case 'key_error':
         Alert.alert(
           'Erro',
           'Não foi possível criar a chave de segurança deste dispositivo.'
         );
-        return;
-      }
+        break;
 
-      const deviceId = Crypto.randomUUID();
-      const response = await fetch(
-        `http://${qrData.ip}:${qrData.port}/pairing/complete`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            protocol_version: PROTOCOL_VERSION,
-            pc_id: qrData.pc_id,
-            setup_token: qrData.setup_token,
-            device_id: deviceId,
-            public_key: keyPair.publicKey,
-            device_name: 'Sessionux Mobile',
-          }),
-        }
-      );
+      case 'storage_error':
+        Alert.alert(
+          'Erro',
+          'Não foi possível salvar o pareamento neste dispositivo.'
+        );
+        break;
 
-      if (response.ok) {
-        const newBinding: Binding = {
-          pcId: qrData.pc_id,
-          deviceId,
-          deviceName: 'Sessionux Mobile',
-          serverIp: qrData.ip,
-          serverPort: qrData.port,
-        };
-        await StorageService.saveBinding(newBinding);
-        setHomeKey((k) => k + 1); // force HomeScreen to reload
-        Alert.alert('Sucesso', 'Dispositivo pareado com sucesso!');
-      } else {
-        Alert.alert('Erro', 'Falha ao completar o pareamento. Token inválido ou servidor inacessível.');
-      }
-    } catch (_err) {
-      Alert.alert(
-        'Erro de rede',
-        'Não foi possível conectar ao Desktop Agent. Verifique se ambos os dispositivos estão na mesma rede Wi-Fi.'
-      );
+      case 'server_error':
+        Alert.alert(
+          'Erro',
+          result.message ||
+          'Falha ao completar o pareamento. Token inválido ou servidor inacessível.'
+        );
+        break;
+
+      case 'network_error':
+        Alert.alert(
+          'Erro de rede',
+          `Não foi possível conectar ao Desktop Agent em ${result.url}.\n\nDetalhe: ${result.message}`
+        );
+        break;
     }
   };
 
