@@ -26,24 +26,27 @@ vi.mock('react-native', () => ({
   useColorScheme: () => 'dark',
 }));
 
-vi.mock('react-native-keychain', () => ({
-  ACCESS_CONTROL: { BIOMETRY_CURRENT_SET: 'BIOMETRY_CURRENT_SET' },
-  ACCESSIBLE: { WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'WHEN_PASSCODE_SET_THIS_DEVICE_ONLY' },
-  SECURITY_LEVEL: { SECURE_HARDWARE: 'SECURE_HARDWARE' },
-  STORAGE_TYPE: { RSA: 'RSA' },
-  getSupportedBiometryType: vi.fn(async () => 'Fingerprint'),
-  getGenericPassword: vi.fn(async () => false),
-  resetGenericPassword: vi.fn(async () => true),
-  setGenericPassword: vi.fn(async () => true),
+vi.mock('expo-local-authentication', () => ({
+  SecurityLevel: { BIOMETRIC_STRONG: 3 },
+  authenticateAsync: vi.fn(async () => ({ success: true })),
+  getEnrolledLevelAsync: vi.fn(async () => 3),
+  hasHardwareAsync: vi.fn(async () => true),
+  isEnrolledAsync: vi.fn(async () => true),
 }));
 
-vi.mock('react-native-vision-camera', () => ({
-  Camera: 'Camera',
-  useCameraDevice: () => ({ id: 'back' }),
-  useCameraPermission: () => ({
-    hasPermission: true,
-    requestPermission: vi.fn(async () => true),
-  }),
+vi.mock('expo-secure-store', () => ({
+  WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 3,
+  deleteItemAsync: vi.fn(async () => undefined),
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => undefined),
+}));
+
+vi.mock('expo-camera', () => ({
+  CameraView: 'CameraView',
+  useCameraPermissions: () => [
+    { granted: true },
+    vi.fn(async () => ({ granted: true })),
+  ],
 }));
 
 vi.mock('react-native-zeroconf', () => ({
@@ -56,6 +59,7 @@ vi.mock('react-native-zeroconf', () => ({
 }));
 
 vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => new Uint8Array(length),
   getRandomBytesAsync: async (length: number) => new Uint8Array(length),
   randomUUID: () => '00000000-0000-4000-8000-000000000000',
 }));

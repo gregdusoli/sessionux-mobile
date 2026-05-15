@@ -1,9 +1,4 @@
-/**
- * Sessionux — HomeScreen
- * Main screen showing paired agents and their status.
- * Handles the full UX state machine:
- *   Desconhecido → Buscando → Detectado → Pronto → Autorizando → Sucesso/Erro
- */
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
@@ -25,6 +20,12 @@ interface HomeScreenProps {
   onNavigateToPairing: () => void;
 }
 
+/**
+ * Sessionux — HomeScreen
+ * Main screen showing paired agents and their status.
+ * Handles the full UX state machine:
+ *   Desconhecido → Buscando → Detectado → Pronto → Autorizando → Sucesso/Erro
+ */
 export function HomeScreen({ onNavigateToPairing }: HomeScreenProps) {
   const { theme } = useTheme();
   const [binding, setBinding] = useState<Binding | null>(null);
@@ -130,6 +131,13 @@ export function HomeScreen({ onNavigateToPairing }: HomeScreenProps) {
         setError({
           message: 'Chave de segurança invalidada.',
           detail: 'A biometria foi alterada. Faça o pareamento novamente.',
+        });
+        break;
+
+      case 'invalid_signature':
+        setError({
+          message: 'Assinatura inválida.',
+          detail: 'Remova este pareamento e faça o vínculo novamente.',
         });
         break;
 

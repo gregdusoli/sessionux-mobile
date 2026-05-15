@@ -1,19 +1,18 @@
-/**
- * Sessionux — CryptoService (Mobile)
- *
- * Mobile-compatible cryptographic operations.
- * Does NOT use node:crypto — uses react-native-keychain for key storage
- * and Expo Crypto for CSPRNG bytes.
- *
- * Note: The actual Ed25519 signing happens at the Keychain level
- * (hardware-backed). This service handles nonce generation and
- * payload construction for the unlock flow.
- */
 import { serializeForSigning } from '../protocol/serialization';
 import { PROTOCOL_VERSION, type UnlockPayload } from '../protocol';
 import { bytesToBase64Url } from '../protocol/encoding';
 import * as Crypto from 'expo-crypto';
 
+/**
+ * Sessionux — CryptoService (Mobile)
+ *
+ * Mobile-compatible cryptographic operations.
+ * Does NOT use node:crypto - key storage is handled by BiometricService
+ * and Expo Crypto for CSPRNG bytes.
+ *
+ * This service handles nonce generation and payload construction for the
+ * unlock flow.
+ */
 export class CryptoService {
   /**
    * Generates a cryptographically secure nonce.

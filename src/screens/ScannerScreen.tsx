@@ -1,42 +1,76 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, Alert, TouchableOpacity, TextInput } from 'react-native';
-import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import { PairingQrPayloadSchema } from '../protocol';
+import {
+  CameraView,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+} from 'expo-camera';
+import { PairingQrPayloadSchema, type PairingQrPayload } from '../protocol';
+
+export type PairingPayloadParseResult =
+  | { status: 'valid'; payload: PairingQrPayload }
+  | { status: 'expired' }
+  | { status: 'invalid' };
+
+export function parsePairingPayload(
+  value: string,
+  now = Date.now()
+): PairingPayloadParseResult {
+  try {
+    const parsed = PairingQrPayloadSchema.parse(JSON.parse(value || '{}'));
+
+    if (new Date(parsed.expires_at).getTime() <= now) {
+      return { status: 'expired' };
+    }
+
+    return { status: 'valid', payload: parsed };
+  } catch (_err) {
+    return { status: 'invalid' };
+  }
+}
 
 export const ScannerScreen = ({ onPairSuccess, onCancel }: { 
   onPairSuccess: (data: any) => void;
   onCancel: () => void;
 }) => {
-  const { hasPermission, requestPermission } = useCameraPermission();
-  const device = useCameraDevice('back');
+  const [permission, requestPermission] = useCameraPermissions();
   const [isScanning, setIsScanning] = useState(true);
   const [manualPayload, setManualPayload] = useState('');
 
   useEffect(() => {
-    if (!hasPermission) {
+    if (permission && !permission.granted) {
       requestPermission();
     }
-  }, [hasPermission]);
+  }, [permission, requestPermission]);
 
-  function parsePairingPayload(value: string) {
-    try {
-      const parsed = PairingQrPayloadSchema.parse(JSON.parse(value || '{}'));
+  function handlePairingPayload(value: string) {
+    if (!isScanning) {
+      return;
+    }
 
-      if (new Date(parsed.expires_at).getTime() <= Date.now()) {
-        Alert.alert('QR Code expirado', 'Gere um novo código no Desktop Agent.');
-        setIsScanning(true);
-        return;
-      }
+    const result = parsePairingPayload(value);
 
-      setIsScanning(false);
-      onPairSuccess(parsed);
-    } catch (_err) {
+    if (result.status === 'expired') {
+      Alert.alert('QR Code expirado', 'Gere um novo código no Desktop Agent.');
+      setIsScanning(true);
+      return;
+    }
+
+    if (result.status === 'invalid') {
       Alert.alert('QR Code inválido', 'Este QR Code não é um código Sessionux válido.');
       setIsScanning(true);
+      return;
     }
+
+    setIsScanning(false);
+    onPairSuccess(result.payload);
   }
 
-  if (!hasPermission) {
+  function handleBarcodeScanned(result: BarcodeScanningResult) {
+    handlePairingPayload(result.data);
+  }
+
+  if (!permission?.granted) {
     return (
       <View style={styles.centered}>
         <Text>Camera permission is required to scan QR codes.</Text>
@@ -47,20 +81,13 @@ export const ScannerScreen = ({ onPairSuccess, onCancel }: {
     );
   }
 
-  if (!device) {
-    return (
-      <View style={styles.centered}>
-        <Text>No camera device found.</Text>
-      </View>
-    );
-  }
-
   return (
     <View style={styles.container}>
-      <Camera
+      <CameraView
         style={StyleSheet.absoluteFill}
-        device={device}
-        isActive={isScanning}
+        facing="back"
+        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onBarcodeScanned={isScanning ? handleBarcodeScanned : undefined}
       />
       <View style={styles.overlay}>
         <View style={styles.scannerFrame} />
@@ -77,7 +104,7 @@ export const ScannerScreen = ({ onPairSuccess, onCancel }: {
         />
         <TouchableOpacity
           style={styles.button}
-          onPress={() => parsePairingPayload(manualPayload)}
+          onPress={() => handlePairingPayload(manualPayload)}
         >
           <Text style={styles.buttonText}>Validar payload</Text>
         </TouchableOpacity>

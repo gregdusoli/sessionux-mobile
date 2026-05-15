@@ -5,6 +5,11 @@ import { serializeForSigning } from './serialization';
 
 import { PairingRequestSchema, PROTOCOL_VERSION } from './index';
 
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) =>
+    Uint8Array.from({ length }, (_value, index) => index + 1),
+}));
+
 describe('Sessionux Protocol', () => {
   describe('Zod Validation', () => {
     it('should reject invalid protocol version', () => {

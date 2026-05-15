@@ -1,4 +1,4 @@
-import * as Keychain from 'react-native-keychain';
+import * as SecureStore from 'expo-secure-store';
 
 export interface Binding {
   pcId: string;
@@ -8,15 +8,27 @@ export interface Binding {
   serverPort: number;
 }
 
+/**
+ * Sessionux — StorageService
+ * Handles secure storage of bindings and last unlock timestamps.
+ * Uses Expo SecureStore for hardware-backed storage.
+ * 
+ * Responsibilities:
+ * - Save binding (pcId, deviceId, deviceName, serverIp, serverPort)
+ * - Get binding
+ * - Clear binding
+ * - Update last unlock timestamp
+ * - Get last unlock timestamp
+ */
 export class StorageService {
   private static readonly BINDING_KEY = 'sessionux_binding';
+  private static readonly LAST_UNLOCK_KEY = 'sessionux_lastunlock';
 
   static async saveBinding(binding: Binding): Promise<boolean> {
     try {
-      await Keychain.setGenericPassword(
+      await SecureStore.setItemAsync(
         this.BINDING_KEY,
-        JSON.stringify(binding),
-        { service: 'sessionux.binding' }
+        JSON.stringify(binding)
       );
       return true;
     } catch (error) {
@@ -27,9 +39,9 @@ export class StorageService {
 
   static async getBinding(): Promise<Binding | null> {
     try {
-      const credentials = await Keychain.getGenericPassword({ service: 'sessionux.binding' });
-      if (credentials) {
-        return JSON.parse(credentials.password);
+      const value = await SecureStore.getItemAsync(this.BINDING_KEY);
+      if (value) {
+        return JSON.parse(value);
       }
       return null;
     } catch (error) {
@@ -39,19 +51,15 @@ export class StorageService {
   }
 
   static async clearBinding(): Promise<void> {
-    await Keychain.resetGenericPassword({ service: 'sessionux.binding' });
-    await Keychain.resetGenericPassword({ service: 'sessionux.lastunlock' });
+    await SecureStore.deleteItemAsync(this.BINDING_KEY);
+    await SecureStore.deleteItemAsync(this.LAST_UNLOCK_KEY);
   }
 
   static async updateLastUnlock(pcId: string): Promise<void> {
     try {
       const existing = await this.getLastUnlockMap();
       existing[pcId] = new Date().toISOString();
-      await Keychain.setGenericPassword(
-        'last_unlock',
-        JSON.stringify(existing),
-        { service: 'sessionux.lastunlock' }
-      );
+      await SecureStore.setItemAsync(this.LAST_UNLOCK_KEY, JSON.stringify(existing));
     } catch (error) {
       console.error('Failed to update last unlock:', error);
     }
@@ -64,9 +72,9 @@ export class StorageService {
 
   private static async getLastUnlockMap(): Promise<Record<string, string>> {
     try {
-      const credentials = await Keychain.getGenericPassword({ service: 'sessionux.lastunlock' });
-      if (credentials) {
-        return JSON.parse(credentials.password);
+      const value = await SecureStore.getItemAsync(this.LAST_UNLOCK_KEY);
+      if (value) {
+        return JSON.parse(value);
       }
     } catch {
       // Silently fail
